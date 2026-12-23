@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827">
+<title>Bucket Up</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;color:white}
+.top{display:flex;justify-content:space-between;align-items:flex-start;padding:14px 15px}
+.pill{background:#0b1220cc;border:1px solid #ffffff30;border-radius:14px;padding:8px 12px;backdrop-filter:blur(8px);font-weight:800;text-shadow:0 2px 3px #000}
+#message{position:absolute;top:75px;left:50%;transform:translateX(-50%);background:#0b1220d9;border:1px solid #ffffff35;border-radius:14px;padding:9px 14px;font-weight:700;white-space:nowrap;text-align:center}
+#meterWrap{position:absolute;bottom:105px;left:50%;transform:translateX(-50%);width:min(76vw,360px);height:24px;border:2px solid white;border-radius:20px;background:#101827cc;overflow:hidden;box-shadow:0 4px 20px #0008}
+#meter{height:100%;width:20%;background:linear-gradient(90deg,#ef4444,#facc15,#22c55e);border-radius:15px}
+#sweet{position:absolute;left:42%;width:16%;top:0;height:100%;border-left:2px solid white;border-right:2px solid white;background:#22c55e35}
+#controls{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:center;gap:14px;pointer-events:auto}
+button{border:0;border-radius:16px;background:#f97316;color:white;font-size:17px;font-weight:900;padding:15px 25px;box-shadow:0 5px 0 #9a3412;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 #9a3412}
+#shoot{min-width:155px;background:#16a34a;box-shadow:0 5px 0 #166534}
+#overlay{position:fixed;inset:0;background:linear-gradient(#07101ddd,#07101df2);display:flex;align-items:center;justify-content:center;color:white;padding:22px;text-align:center}
+.panel{width:min(440px,100%);background:#111d30;border:1px solid #ffffff25;border-radius:24px;padding:26px;box-shadow:0 20px 70px #0009}
+h1{font-size:42px;line-height:1;margin:0 0 8px;letter-spacing:-2px}h1 span{color:#fb923c}
+p{color:#cbd5e1;line-height:1.5}.small{font-size:13px;color:#94a3b8}
+#start{width:100%;margin-top:10px;font-size:19px;padding:17px}
+#result{font-size:23px;font-weight:900;margin:12px}
+@media(min-width:700px){#controls{bottom:28px}#meterWrap{bottom:120px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top">
+  <div class="pill">🏀 BUCKET UP</div>
+  <div class="pill">LEVEL <span id="level">1</span> · SCORE <span id="score">0</span></div>
+ </div>
+ <div id="message">Tap SHOOT when the meter hits the green zone!</div>
+ <div id="meterWrap"><div id="meter"></div><div id="sweet"></div></div>
+ <div id="controls"><button id="shoot">SHOOT</button><button id="reset">↻</button></div>
+</div>
+<div id="overlay">
+ <div class="panel">
+  <h1>BUCKET <span>UP</span></h1>
+  <p>A timing-based basketball challenge. Stop the moving meter in the green zone to sink shots, score points, and unlock tougher levels.</p>
+  <p><b>How to play:</b> Tap SHOOT when the meter is in the green zone. Five makes advance you to the next level.</p>
+  <button id="start">START GAME</button>
+  <p class="small">Prototype build · Best experienced in landscape mode</p>
+ </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const host=document.querySelector('#game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8299b3); scene.fog=new THREE.Fog(0x8299b3,32,85);
+const camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,.1,150);
+camera.position.set(0,8.2,19); camera.lookAt(0,3,-4);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.8)); renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace; host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x34445a,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-8,16,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+
+const mat=(color,roughness=.75)=>new THREE.MeshStandardMaterial({color,roughness});
+const wood=mat(0xc88b4c), darkWood=mat(0x9c6337), white=mat(0xf4f0e8), blue=mat(0x174b85), red=mat(0xc63b37), black=mat(0x111827), metal=mat(0x667789,.35), orange=mat(0xf47721,.55);
+function box(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function line(points,color=0xffffff,r=.035){const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,80,r,8,false),mat(color));scene.add(mesh);return mesh}
+
+// Court
+box(17,.35,29,blue,0,-.25,-3);box(16.4,.12,28.4,wood,0,-.02,-3);
+for(let x=-7.8;x<=7.8;x+=.55)box(.018,.012,28.2,darkWood,x,.045,-3);
+const courtLine=mat(0xf8f5ed);
+box(16,.025,.07,courtLine,0,.06,11);box(16,.025,.07,courtLine,0,.06,-17);
+box(.07,.025,28,courtLine,-8,.06,-3);box(.07,.025,28,courtLine,8,.06,-3);
+function circle(cx,cz,r){const pts=[];for(let i=0;i<=100;i++){let a=i/100*Math.PI*2;pts.push([cx+Math.cos(a)*r,.075,cz+Math.sin(a)*r])}line(pts,0xf8f5ed,.035)}
+circle(0,-3,2.4);circle(0,8.2,1.8);circle(0,-14.2,1.8);
+box(4,.02,.07,courtLine,0,.07,7);box(.07,.02,5,courtLine,-2,.07,4.5);box(.07,.02,5,courtLine,2,.07,4.5);
+line([[-6.7,.08,5.4],[-6.7,.08,2],[-5.8,.08,-.5],[-4.1,.08,-2.6],[0,.08,-3.4],[4.1,.08,-2.6],[5.8,.08,-.5],[6.7,.08,2],[6.7,.08,5.4]],0xf8f5ed,.035);
+
+// Arena seating tiers
+for(let tier=0;tier<4;tier++){
+ const z=-13-tier*1.25; const y=.8+tier*.7;
+ const row=box(25,.65,1.1, tier%2?red:blue,0,y,z);
+ row.material=mat(tier%2?0x273d62:0x344b70);
+ for(let i=0;i<44;i++){const x=-11.5+(i%22)*1.1;const side=i<22?-1:1;const person=new THREE.Mesh(new THREE.BoxGeometry(.38,.42,.34),mat([0x26364f,0x9b453d,0xd2a36c,0xe3e8ed][(i+tier)%4]));person.position.set(x,y+.5,z+(side<0?-.12:.12));scene.add(person)}
+}
+box(26,1,1.2,black,0,5,-19);
+const sign=box(11,1.4,.15,black,0,6.5,-18.3);
+const signText=document.createElement('canvas');signText.width=1024;signText.height=160;const ctx=signText.getContext('2d');ctx.fillStyle='#101827';ctx.fillRect(0,0,1024,160);ctx.fillStyle='#fb923c';ctx.font='bold 100px Arial';ctx.textAlign='center';ctx.fillText('BUCKET UP ARENA',512,115);
+const tex=new THREE.CanvasTexture(signText);const board=new THREE.Mesh(new THREE.PlaneGeometry(10.8,1.25),new THREE.MeshBasicMaterial({map:tex}));board.position.set(0,6.5,-18.2);scene.add(board);
+
+// Hoop, backboard, rim and net
+box(.22,5.8,.22,metal,0,2.9,-11.5);box(3.5,.22,.35,metal,0,5.6,-11.5);
+box(2.4,1.45,.16,white,0,4.75,-10.85);
+box(1.15,.72,.025,red,0,4.6,-10.74);box(1.03,.61,.03,white,0,4.6,-10.70);
+const rim=new THREE.Mesh(new THREE.TorusGeometry(.55,.055,12,48),orange);rim.rotation.x=Math.PI/2;rim.position.set(0,3.85,-9.9);rim.castShadow=true;scene.add(rim);
+for(let i=0;i<12;i++){let a=i/12*Math.PI*2;line([[Math.cos(a)*.53,3.83,-9.9+Math.sin(a)*.53],[Math.cos(a)*.34,3.12,-9.9+Math.sin(a)*.34]],0xffffff,.012)}
+// player mannequin
+const player=new THREE.Group();scene.add(player);player.position.set(0,0,8);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,1.15,5,10),blue);body.position.y=1.45;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,20,16),mat(0x9b6849));head.position.y=2.55;player.add(head);
+for(const s of [-1,1]){let arm=new THREE.Mesh(new THREE.CapsuleGeometry(.16,.85,4,8),mat(0x9b6849));arm.position.set(s*.62,1.72,-.02);arm.rotation.z=s*.35;player.add(arm);let leg=new THREE.Mesh(new THREE.CapsuleGeometry(.19,.85,4,8),black);leg.position.set(s*.25,.48,0);player.add(leg)}
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.34,32,24),orange);ball.position.set(.65,1.45,7.4);scene.add(ball);
+const seams=mat(0x452719);for(let a=0;a<2;a++){let c=new THREE.Mesh(new THREE.TorusGeometry(.342,.012,6,40),seams);c.rotation.set(a*Math.PI/2,0,a*.5);ball.add(c)}
+// shooting animation
+let ballFlight=null, ballHome=new THREE.Vector3(.65,1.45,7.4), score=0,level=1,makes=0,shots=0,meterPos=0,meterDir=1,playing=false,anim=0;
+const meter=document.querySelector('#meter'),msg=document.querySelector('#message');
+const scoreEl=document.querySelector('#score'),levelEl=document.querySelector('#level');
+function difficulty(){return {speed:1.15+level*.22,width:Math.max(7,18-level*1.1)}}
+function updateHud(){scoreEl.textContent=score;levelEl.textContent=level;document.querySelector('#sweet').style.left=(50-difficulty().width/2)+'%';document.querySelector('#sweet').style.width=difficulty().width+'%'}
+function shoot(){
+ if(!playing||ballFlight)return;
+ shots++;
+ const d=difficulty(), sweetStart=(100-d.width)/2, sweetEnd=sweetStart+d.width;
+ const pct=meterPos*100, accuracy=Math.abs(pct-(sweetStart+sweetEnd)/2)/(d.width/2);
+ const made=pct>=sweetStart&&pct<=sweetEnd;
+ const start=ball.position.clone(), end=new THREE.Vector3(0,3.65,-9.9);
+ const perfect=made&&accuracy<.35;
+ msg.textContent=perfect?'PERFECT RELEASE!':made?'GOOD RELEASE!':'MISSED TIMING!';
+ ballFlight={start,end,t:0,duration:made?1.05:1.25,scored:made,perfect};
+}
+function reset(){score=0;level=1;makes=0;shots=0;ballFlight=null;ball.position.copy(ballHome);msg.textContent='Tap SHOOT when the meter hits the green zone!';updateHud()}
+document.querySelector('#shoot').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});
+document.querySelector('#reset').addEventListener('click',reset);
+document.querySelector('#start').addEventListener('click',()=>{document.querySelector('#overlay').style.display='none';playing=true;});
+function animate(){
+ requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);anim+=dt;
+ if(playing&&!ballFlight){const d=difficulty();meterPos+=meterDir*d.speed*dt*.38;if(meterPos>1){meterPos=1;meterDir=-1}else if(meterPos<0){meterPos=0;meterDir=1}meter.style.width=(meterPos*100)+'%';}
+ if(ballFlight){const f=ballFlight;f.t+=dt;let t=Math.min(1,f.t/f.duration);let p=f.start.clone().lerp(f.end,t);p.y+=Math.sin(t*Math.PI)*3.4;ball.position.copy(p);ball.rotation.x+=dt*7;ball.rotation.z+=dt*4;
+ if(t>=1){if(f.scored){score+=f.perfect?3:2;makes++;msg.textContent=f.perfect?'SWISH! +3':'BUCKET! +2';if(makes>=5){level++;makes=0;msg.textContent='LEVEL '+level+' UNLOCKED!';updateHud()}}else{msg.textContent='NO GOOD — TRY AGAIN';}ballFlight=null;setTimeout(()=>{if(!ballFlight){ball.position.copy(ballHome);}},450)}
+ }
+ player.position.y=Math.abs(Math.sin(anim*5))*.025;
+ camera.position.x=Math.sin(anim*.12)*.45;camera.lookAt(0,3,-4);
+ renderer.render(scene,camera);
+}
+const clock=new THREE.Clock();updateHud();animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
